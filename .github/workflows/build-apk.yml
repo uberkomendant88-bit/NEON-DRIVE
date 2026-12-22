@@ -41,17 +41,42 @@ jobs:
 
           patch = """
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-          <style>
-            html, body, #game, canvas {
-              margin: 0 !important;
-              padding: 0 !important;
-              width: 100vw !important;
-              height: 100dvh !important;
-              overflow: hidden !important;
-              touch-action: none !important;
-              background: #090514 !important;
-            }
-          </style>
+         <style>
+        html, body, #game-shell {
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100% !important;
+          height: 100dvh !important;
+          max-width: none !important;
+          max-height: none !important;
+          overflow: hidden !important;
+          background: #090514 !important;
+        }
+        #gameCanvas, #intro-canvas {
+          width: 100% !important;
+          height: 100% !important;
+          touch-action: none !important;
+        }
+        .skin-card {
+          display: flex !important;
+          flex-direction: row !important;
+          align-items: center !important;
+          height: auto !important;
+          min-height: 92px !important;
+        }
+        .preview-canvas {
+          width: 56px !important;
+          height: 70px !important;
+          flex: 0 0 56px !important;
+        }
+        .card-info {
+          flex: 1 1 auto !important;
+          min-width: 0 !important;
+        }
+        .card-actions {
+          flex: 0 0 auto !important;
+        }
+      </style>
           <script>
             (function () {
               function setBg(hidden) {
