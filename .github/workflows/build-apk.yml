@@ -29,10 +29,67 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Prepare www folder
+      - name: Prepare www folder & patch fullscreen/audio
         run: |
           mkdir -p www
           cp index.html www/index.html
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          p = Path("www/index.html")
+          html = p.read_text(encoding="utf-8", errors="ignore")
+
+          patch = """
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+          <style>
+            html, body, #game, canvas {
+              margin: 0 !important;
+              padding: 0 !important;
+              width: 100vw !important;
+              height: 100dvh !important;
+              overflow: hidden !important;
+              touch-action: none !important;
+              background: #090514 !important;
+            }
+          </style>
+          <script>
+            (function () {
+              function setBg(hidden) {
+                try {
+                  if (window.audioCtx) {
+                    if (hidden && window.audioCtx.state === 'running') window.audioCtx.suspend().catch(() => {});
+                    else if (!hidden && window.audioCtx.state === 'suspended') window.audioCtx.resume().catch(() => {});
+                  }
+                } catch (e) {}
+                document.querySelectorAll('audio, video').forEach((el) => {
+                  try {
+                    if (hidden) {
+                      el.dataset.wasPlaying = String(!el.paused);
+                      el.pause();
+                    } else if (el.dataset.wasPlaying === 'true') {
+                      el.play().catch(() => {});
+                    }
+                  } catch (e) {}
+                });
+                if (hidden && typeof window.pauseGame === 'function') {
+                  try { window.pauseGame(); } catch (e) {}
+                }
+              }
+              document.addEventListener('visibilitychange', () => setBg(document.hidden));
+              window.addEventListener('pagehide', () => setBg(true));
+              window.addEventListener('blur', () => setBg(true));
+              window.addEventListener('focus', () => { if (!document.hidden) setBg(false); });
+            })();
+          </script>
+          """
+
+          if "setBg(document.hidden)" not in html:
+              if "</head>" in html:
+                  html = html.replace("</head>", patch + "\n</head>", 1)
+              else:
+                  html = patch + "\n" + html
+              p.write_text(html, encoding="utf-8")
+          EOF
 
       - name: Init Capacitor Android
         run: |
@@ -64,6 +121,56 @@ jobs:
               resized.save(f"{out_dir}/ic_launcher_round.png")
               resized.save(f"{out_dir}/ic_launcher_foreground.png")
           EOF
+
+      - name: Enable immersive fullscreen & pause audio on background
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          main_java = Path("android/app/src/main/java/com/uberkomendant/neondrive/MainActivity.java")
+          if main_java.exists():
+              code = main_java.read_text(encoding="utf-8")
+              if "WindowInsetsControllerCompat" not in code:
+                  inject = """
+          @Override
+          public void onWindowFocusChanged(boolean hasFocus) {
+            super.onWindowFocusChanged(hasFocus);
+            if (hasFocus) {
+              getWindow().getDecorView().setSystemUiVisibility(
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+              );
+            }
+          }
+
+          @Override
+          public void onPause() {
+            super.onPause();
+            if (getBridge() != null && getBridge().getWebView() != null) {
+              getBridge().getWebView().onPause();
+              getBridge().getWebView().pauseTimers();
+            }
+          }
+
+          @Override
+          public void onResume() {
+            super.onResume();
+            if (getBridge() != null && getBridge().getWebView() != null) {
+              getBridge().getWebView().resumeTimers();
+              getBridge().getWebView().onResume();
+            }
+          }
+          """
+                  idx = code.rfind("}")
+                  if idx != -1:
+                      code = code[:idx] + inject + "\n}\n"
+                      main_java.write_text(code, encoding="utf-8")
+          EOF
+          npx cap sync android
 
       - name: Build Debug APK
         run: |
